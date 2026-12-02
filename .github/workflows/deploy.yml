@@ -1,0 +1,82 @@
+name: Build and Deploy Async QUIC Packet Mega Explorer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout script repository
+        uses: actions/checkout@v4
+
+      - name: Sparse-checkout 18 Milestones (Scapy, aiohttp, websockets, aioquic)
+        run: |
+          mkdir -p /tmp/repos
+          GH="github.com"
+          SC_REPO="https://${GH}/secdev/scapy.git"
+          AH_REPO="https://${GH}/aio-libs/aiohttp.git"
+          WS_REPO="https://${GH}/python-websockets/websockets.git"
+          AQ_REPO="https://${GH}/aiortc/aioquic.git"
+
+          pick_tag() {
+            git ls-remote --tags --refs "$1" "refs/tags/$2" | awk -F/ '{print $3}' | sort -V | head -n 1
+          }
+
+          # 1. Scapy (5 milestones)
+          for pair in "scapy-2.1:v2.1*" "scapy-2.2:v2.2*" "scapy-2.4:v2.4*" "scapy-2.5:v2.5*"; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$SC_REPO" "$PAT")
+            git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$SC_REPO" "/tmp/repos/$DIR"
+            git -C "/tmp/repos/$DIR" sparse-checkout set --no-cone scapy
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$SC_REPO" "/tmp/repos/scapy-latest"
+          git -C "/tmp/repos/scapy-latest" sparse-checkout set --no-cone scapy
+
+          # 2. aiohttp (5 milestones)
+          for pair in "aiohttp-0.18:v0.18*" "aiohttp-1.0:v1.0*" "aiohttp-2.0:v2.0*" "aiohttp-3.0:v3.0*"; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$AH_REPO" "$PAT")
+            git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$AH_REPO" "/tmp/repos/$DIR"
+            git -C "/tmp/repos/$DIR" sparse-checkout set --no-cone aiohttp
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$AH_REPO" "/tmp/repos/aiohttp-latest"
+          git -C "/tmp/repos/aiohttp-latest" sparse-checkout set --no-cone aiohttp
+
+          # 3. websockets (4 milestones)
+          for pair in "websockets-3.0:3.0*" "websockets-8.0:8.0*"; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$WS_REPO" "$PAT")
+            git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$WS_REPO" "/tmp/repos/$DIR"
+            git -C "/tmp/repos/$DIR" sparse-checkout set --no-cone websockets
+          done
+          TWS10=$(pick_tag "$WS_REPO" "10.0*")
+          git clone --depth 1 --filter=blob:none --sparse --branch "$TWS10" "$WS_REPO" "/tmp/repos/websockets-10.0"
+          git -C "/tmp/repos/websockets-10.0" sparse-checkout set --no-cone src/websockets
+          git clone --depth 1 --filter=blob:none --sparse "$WS_REPO" "/tmp/repos/websockets-latest"
+          git -C "/tmp/repos/websockets-latest" sparse-checkout set --no-cone src/websockets
+
+          # 4. aioquic (4 milestones)
+          for pair in "aioquic-0.8.0:0.8.*" "aioquic-0.9.0:0.9.0*" "aioquic-0.9.20:0.9.20*"; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$AQ_REPO" "$PAT")
+            git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$AQ_REPO" "/tmp/repos/$DIR"
+            git -C "/tmp/repos/$DIR" sparse-checkout set --no-cone src/aioquic
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$AQ_REPO" "/tmp/repos/aioquic-latest"
+          git -C "/tmp/repos/aioquic-latest" sparse-checkout set --no-cone src/aioquic
+
+      - name: Generate Multi-Version Clickable HTML
+        run: |
+          python3 build_html.py /tmp/repos /tmp/site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/site
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
