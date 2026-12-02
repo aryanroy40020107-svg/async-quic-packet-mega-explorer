@@ -170,6 +170,11 @@ CORE_PRIMITIVES = {
     "Protocol", "Frame", "ClientProtocol", "ServerProtocol"
 }
 
+PY_DEF_RE = re.compile(r"^\s*(?:async\s+)?(?:def|cdef|cpdef|class)\s+([a-zA-Z_]\w*)")
+ARCH_IFDEF_RE = re.compile(r"^\s*(?:if|elif)\b.*(?:LINUX|BSD|WINDOWS|AF_PACKET|SO_ATTACH_FILTER|sys\.platform)")
+IMPORT_RE = re.compile(r"^(\s*(?:from|import)\s+)((?:scapy|aiohttp|websockets|aioquic)(?:\.[a-zA-Z0-9_]+)+)")
+
+
 def scan_dir(base_dir: pathlib.Path):
     files = {}
     if not base_dir.exists():
@@ -323,9 +328,6 @@ function toggleNotes() {{
   d.style.display = d.style.display === "none" ? "flex" : "none";
 }}
 
-
-PY_DEF_RE = re.compile(r"^\s*(?:async\s+)?(?:def|cdef|cpdef|class)\s+([a-zA-Z_]\w*)")
-ARCH_IFDEF_RE = re.compile(r"^\s*(?:if|elif)\b.*(?:LINUX|BSD|WINDOWS|AF_PACKET|SO_ATTACH_FILTER|sys\.platform)")
 function openDB() {{
   return new Promise((res, rej) => {{
     const req = indexedDB.open("AsyncQuicPacketVault", 1);
@@ -437,8 +439,6 @@ async function loadVault() {{
 </body>
 </html>
 """
-
-IMPORT_RE = re.compile(r"^(\s*(?:from|import)\s+)((?:scapy|aiohttp|websockets|aioquic)(?:\.[a-zA-Z0-9_]+)+)")
 
 
 def main():
